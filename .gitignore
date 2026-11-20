@@ -1,0 +1,29 @@
+# Build output
+bin/
+obj/
+out/
+publish/
+*.msix
+*.appx
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.rsuser
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+
+# NuGet
+*.nupkg
+packages/
+
+# Tests
+TestResults/
+
+# OS
+Thumbs.db
+.DS_Store
+
