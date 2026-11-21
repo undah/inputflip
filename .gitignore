@@ -27,3 +27,6 @@ TestResults/
 Thumbs.db
 .DS_Store
 
+
+# Installer builds (scripts/build-installer.ps1)
+releases/
