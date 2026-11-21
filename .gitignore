@@ -28,5 +28,6 @@ Thumbs.db
 .DS_Store
 
 
-# Installer builds (scripts/build-installer.ps1)
+# Installer builds (scripts/build-installer.ps1), and copies of older ones kept for testing updates
 releases/
+releases-*/
