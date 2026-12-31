@@ -463,6 +463,7 @@ brightness panel opened below the edge of the window, out of reach.
 - [x] Its edges can be dragged; the size is remembered (`windowPosition.width` / `height`), and it scrolls when needed
 - [x] Wider windows show up to 4 tiles in a row
 - [x] The picker is as tall as its list instead of stopping at 560 px
+- [x] Shipped as 1.1.1: GitHub release v1.1.1 (https://github.com/undah/inputflip/releases/tag/v1.1.1), CI green, answered on the issue
 
 **Checked** with a `--data-dir --no-switch` copy set up like the reporter's: open and close brightness high, low and half
 off the screen, all panels open with 18 inputs, dark and light, sizing through Windows' own messages, minimize and

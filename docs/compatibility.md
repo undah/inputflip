@@ -19,8 +19,9 @@ How to read it:
 | MSI G27CQ4 | DisplayPort | Only with the screens off | Mostly | No | Ignores commands over DisplayPort while showing DisplayPort; garbled replies (`0xC0262589`). Works with InputFlip's "turn the screens off when leaving" setting, but the way back is unreliable. Use HDMI. |
 | **Acer VG240Y** (EDID `ACR 0673`) | HDMI | Yes | Not tested | Yes | Answers every time. Lists `01 0F 11`; it has no DisplayPort port. |
 | **Acer VG240Y** (EDID `ACR 06F0`) | HDMI, also through a DisplayPort-to-HDMI cable | Yes | Not tested | Yes | Answers through a passive-looking DP-to-HDMI cable with a converter chip. Capabilities string only says `model(acer)`. Lists `01 11 12`. |
+| **AOC CU34G4CA** | HDMI | Yes | Yes | Not reported | Reported in [#1](https://github.com/undah/inputflip/issues/1), with an RTX 2060 and a Mac Studio on another input. |
 
-Tested on Windows 11 with an NVIDIA RTX 4070 (driver 32.0.16.1714). On that PC, DDC/CI calls to different monitors
+The MSI and Acer rows: tested on Windows 11 with an NVIDIA RTX 4070 (driver 32.0.16.1714). On that PC, DDC/CI calls to different monitors
 wait for each other (one queue in the driver), which is why InputFlip keeps its DDC/CI traffic small.
 
 ## Known patterns
