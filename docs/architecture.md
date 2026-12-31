@@ -100,8 +100,10 @@ and a command behave the same: the command goes out first, the window follows, t
   at the monitors.
 - **`AppController`** (and `AppController.Features.cs`): owns the services, windows and view models; switching,
   scenes, rules, levels, the tray menu, the toast and the picker.
-- **`MainWindow`:** the tiles (an `ItemsRepeater` with a two-column `UniformGridLayout`), scene pills, the levels panel.
-  The tile flip is a Composition animation (`Motion.cs`), not a XAML transition: those crashed on theme changes.
+- **`MainWindow`:** the tiles (an `ItemsRepeater` with a `UniformGridLayout`, two columns at the standard width), scene
+  pills, the levels panel. The tile flip is a Composition animation (`Motion.cs`), not a XAML transition: those crashed
+  on theme changes. The window follows its content's height (`FitToContent`, run by `Body.SizeChanged`) until you drag an
+  edge (`Native/DragWatcher`); where it goes and how big it gets is worked out in `WindowFit` (Core, unit-tested).
 - **`PickerWindow`, `ToastWindow`:** borderless top-most windows. The toast never takes focus (`WS_EX_NOACTIVATE`) and
   goes on a screen that didn't switch (`ToastPlacement`).
 - **`SettingsWindow`** (General, Monitors, Scenes, Rules, Shortcuts, About) and **`SetupWindow`** (first run).

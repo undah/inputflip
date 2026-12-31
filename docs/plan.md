@@ -454,6 +454,22 @@ unknown input (exit 1), `--brightness 150` (exit 2), `--switch` refused under `-
 - [ ] A USB rule with a real USB device; lock and unlock rules
 - [x] The update from 1.0.7: shortcuts and links checked after the exe rename (2026-11-22)
 
+## 1.1.1: the window fits what it shows (2026-12-31)
+
+From [issue #1](https://github.com/undah/inputflip/issues/1): with 3 and 4 inputs on two monitors, the second monitor's
+brightness panel opened below the edge of the window, out of reach.
+
+- [x] The main window follows its content's height by itself, moves up when the screen ends, and goes back afterwards
+- [x] Its edges can be dragged; the size is remembered (`windowPosition.width` / `height`), and it scrolls when needed
+- [x] Wider windows show up to 4 tiles in a row
+- [x] The picker is as tall as its list instead of stopping at 560 px
+
+**Checked** with a `--data-dir --no-switch` copy set up like the reporter's: open and close brightness high, low and half
+off the screen, all panels open with 18 inputs, dark and light, sizing through Windows' own messages, minimize and
+restore, restart, the picker before and after. 184 unit tests.
+
+- [ ] **Needs the owner:** display scaling other than 100% (see Accessibility above), now including dragging an edge there
+
 ## Later (ideas)
 
 Each roughly half a day to a day:

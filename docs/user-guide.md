@@ -56,6 +56,11 @@ Every page can be skipped. Settings › About › Run setup opens it again.
   version is out.
 - **Show hidden** at the bottom shows hidden monitors and inputs, faded, so you can bring them back.
 
+**Size:** the window is as tall as what it shows, and makes room when you open brightness or bring a monitor back. If
+there's no room below, it moves up, and back again afterwards. Drag an edge to choose your own size: InputFlip remembers
+it, fits more tiles next to each other when it's wider, and scrolls when something doesn't fit. Drag the bottom edge back
+to about where the content ends and the height is automatic again.
+
 Closing the window quits InputFlip, unless you turned on *Closing the window keeps InputFlip running* (Settings ›
 General). It opens where you left it.
 
@@ -95,7 +100,8 @@ PS5 and dims the side ones; "Desk" puts everything back on the PC.
 ## The pop-up picker, the tray icon and the note after a switch
 
 **Pop-up picker** (`Ctrl+Alt+Shift+P`): a small list next to the mouse with your scenes and every shown input. It opens
-with the likely next choice selected. Arrow keys and `Enter`, or `1` to `9`; `Esc` or a click elsewhere closes it.
+with the likely next choice selected. Arrow keys and `Enter`, or `1` to `9`; `Esc` or a click elsewhere closes it. It's as
+tall as the list, and scrolls only when the screen is too small for it.
 
 **Tray icon:** click it to open InputFlip; right-click it for scenes, every monitor's inputs (the current one ticked),
 the picker, settings and quit. Windows shows tray icons on the main display's taskbar only, so if your main display
@@ -183,6 +189,7 @@ InputFlip says which line and waits until it's fixed.
   "showHotkey": "Ctrl+Alt+Shift+S",
   "theme": "dark",                            // "light", "dark", or leave out to follow Windows
   "alwaysOnTop": true,
+  "windowPosition": { "x": 2700, "y": 330, "width": 600, "height": 700 }, // leave out width or height for automatic
   "leaveMouseAlone": false,                   // true: don't move the mouse when a monitor switches
   "hideTrayIcon": false,
   "closeToTray": false,

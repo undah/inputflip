@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using InputFlip.Core.Monitors;
 using InputFlip.Core.Settings;
 using InputFlip.Native;
 using InputFlip.ViewModels;
@@ -15,21 +16,33 @@ using WinRT.Interop;
 namespace InputFlip;
 
 /// <summary>
-/// The app window: a small, fixed-width window with its own taskbar button. It opens where you last put it
-/// (by default on a monitor other than the main one), sizes itself to its content, and closing it quits the app.
+/// The app window: a small window with its own taskbar button. It opens where you last put it (by default on a monitor
+/// other than the main one) and is as tall as its content. Drag an edge and it keeps your size instead, scrolling when
+/// the content doesn't fit. Closing it quits the app.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    // Room for the title, three header buttons and Windows' minimize, maximize (always shown, greyed out) and close.
-    private const double WidthDip = 380;
+    // The standard width, and the narrowest: room for the title, three header buttons and Windows' minimize, maximize
+    // (always shown, greyed out) and close.
+    private const double MinWidthDip = 380;
     private const double MinHeightDip = 160;
     private const double EdgeMarginDip = 24;
 
     private readonly AppController _controller;
     private readonly IntPtr _hwnd;
     private readonly OverlappedPresenter _presenter;
-    private readonly DispatcherQueueTimer _savePositionTimer;
+    private readonly DispatcherQueueTimer _savePlacementTimer;
     private bool _placed;
+    // The size you dragged the window to. Null: the standard width, as tall as the content.
+    private double? _chosenWidth, _chosenHeight;
+    private readonly DragWatcher _dragWatcher;
+    private bool _dragging;
+    // Where you put the window and its size then. It moves away from there only while it's too tall to fit.
+    private ScreenRect _home;
+    // The last place and size this class gave it, to tell its own changes from yours.
+    private RectInt32 _given;
+    private double _givenWidthDip, _givenHeightDip, _givenScale;
+    private bool _fitQueued, _shownBefore;
     private bool _closingForGood;
 
     public MainWindow(AppController controller)
@@ -39,7 +52,7 @@ public sealed partial class MainWindow : Window
         _hwnd = WindowNative.GetWindowHandle(this);
 
         _presenter = OverlappedPresenter.Create();
-        _presenter.IsResizable = false;
+        _presenter.IsResizable = true;
         _presenter.IsMaximizable = false;
         _presenter.IsMinimizable = true;
         AppWindow.SetPresenter(_presenter);
@@ -52,6 +65,7 @@ public sealed partial class MainWindow : Window
             _controller.OnWindowClosing();
         };
         AppWindow.Changed += OnAppWindowChanged;
+        _dragWatcher = new DragWatcher(_hwnd, started: () => _dragging = true, ended: OnLetGo);
         Activated += (_, e) =>
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) _controller.OnWindowActivated();
@@ -76,12 +90,21 @@ public sealed partial class MainWindow : Window
         // (VK_OEM_COMMA has no VirtualKey name) when it builds the accelerator's tooltip text.
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(Root_KeyDown), handledEventsToo: true);
 
-        _savePositionTimer = DispatcherQueue.CreateTimer();
-        _savePositionTimer.Interval = TimeSpan.FromMilliseconds(600);
-        _savePositionTimer.IsRepeating = false;
-        _savePositionTimer.Tick += (_, _) => _controller.SaveWindowPosition(AppWindow.Position.X, AppWindow.Position.Y);
+        _savePlacementTimer = DispatcherQueue.CreateTimer();
+        _savePlacementTimer.Interval = TimeSpan.FromMilliseconds(600);
+        _savePlacementTimer.IsRepeating = false;
+        _savePlacementTimer.Tick += (_, _) => _controller.SaveWindowPlacement(new WindowPlacement
+        {
+            X = _home.Left,
+            Y = _home.Top,
+            Width = Rounded(_chosenWidth),
+            Height = Rounded(_chosenHeight),
+        });
 
-        Resize(WidthDip, 300);
+        AppWindow.ResizeClient(new SizeInt32((int)Math.Round(MinWidthDip * WindowChrome.Scale(this)), (int)Math.Round(300 * WindowChrome.Scale(this))));
+        // Until XAML can say (see FrameSize): the edges on both sides, and one at the bottom.
+        int edges = AppWindow.Size.Width - AppWindow.ClientSize.Width;
+        _frame = (edges, edges / 2);
     }
 
     public MainViewModel ViewModel => _controller.ViewModel;
@@ -92,12 +115,15 @@ public sealed partial class MainWindow : Window
         _presenter.IsAlwaysOnTop = alwaysOnTop;
         if (!_placed)
         {
-            FitToContent();
+            _chosenWidth = savedPosition?.Width;
+            _chosenHeight = savedPosition?.Height;
             if (savedPosition is not null && IsOnScreen(savedPosition.X, savedPosition.Y))
                 AppWindow.Move(new PointInt32(savedPosition.X, savedPosition.Y));
             else
                 MoveToSideMonitor();
+            RememberHome();
             _placed = true;
+            FitToContent();
         }
 
         if (_presenter.State == OverlappedPresenterState.Minimized) _presenter.Restore();
@@ -108,6 +134,8 @@ public sealed partial class MainWindow : Window
         {
             UpdateCaptionSpace();
             FitToContent();
+            if (!_shownBefore) MoveInside();
+            _shownBefore = true;
         });
     }
 
@@ -126,14 +154,14 @@ public sealed partial class MainWindow : Window
     public DisplayArea Display => DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
 
     /// <summary>Where the window is on screen in physical pixels, or null when it's minimized or hidden.</summary>
-    public InputFlip.Core.Monitors.ScreenRect? ScreenBounds
+    public ScreenRect? ScreenBounds
     {
         get
         {
             if (!AppWindow.IsVisible || _presenter.State == OverlappedPresenterState.Minimized) return null;
             var p = AppWindow.Position;
             var s = AppWindow.Size;
-            return new InputFlip.Core.Monitors.ScreenRect(p.X, p.Y, p.X + s.Width, p.Y + s.Height);
+            return new ScreenRect(p.X, p.Y, p.X + s.Width, p.Y + s.Height);
         }
     }
 
@@ -154,36 +182,143 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Sizes the window to its content, keeping its top-left corner where it is.</summary>
+    /// <summary>
+    /// Sizes the window to its content (or to the size you dragged it to), moving it up only when it would otherwise run
+    /// off the bottom of the screen. Runs by itself when the content changes height.
+    /// </summary>
     public void FitToContent()
     {
+        if (!_placed || SizingByHand || _presenter.State == OverlappedPresenterState.Minimized) return;
+        // Being dragged by the title bar: wherever it is right now, not where it came from.
+        if (_dragging) RememberHome();
         double scale = WindowChrome.Scale(this);
-        Root.UpdateLayout();
-        Root.Measure(new Size(WidthDip, double.PositiveInfinity));
-        double height = Math.Ceiling(Root.DesiredSize.Height);
         var work = Display.WorkArea;
-        double maxHeight = work.Height / scale - 2 * EdgeMarginDip;
-        Resize(WidthDip, Math.Clamp(height, MinHeightDip, Math.Max(MinHeightDip, maxHeight)));
+        double width = WindowFit.Width(_chosenWidth, MinWidthDip, work.Width / scale - 2 * EdgeMarginDip);
+        double height = WindowFit.Height(_chosenHeight, ContentHeight(width), MinHeightDip, work.Height / scale - 2 * EdgeMarginDip);
+        Resize(width, height, scale, work);
     }
 
-    private void Resize(double widthDip, double heightDip)
+    /// <summary>What the header, everything in the scroller and the footer need together at this width.</summary>
+    private double ContentHeight(double widthDip)
+    {
+        Root.UpdateLayout();
+        Root.Measure(new Size(widthDip, double.PositiveInfinity));
+        double height = Math.Ceiling(Root.DesiredSize.Height);
+        // That measured the scroller without a limit; have it measured again for the window it's really in.
+        Root.InvalidateMeasure();
+        return height;
+    }
+
+    private void Resize(double widthDip, double heightDip, double scale, RectInt32 work)
+    {
+        var (extraW, extraH) = FrameSize(scale);
+        int width = (int)Math.Round(widthDip * scale) + extraW, height = (int)Math.Round(heightDip * scale) + extraH;
+        var (x, y) = WindowFit.Place(_home, width, height, WithFrame(work, extraW), allOfIt: ViewModel.Monitors.Any(m => m.LevelsOpen));
+
+        _presenter.PreferredMinimumWidth = (int)Math.Round(MinWidthDip * scale) + extraW;
+        _presenter.PreferredMinimumHeight = (int)Math.Round(MinHeightDip * scale) + extraH;
+        (_givenWidthDip, _givenHeightDip, _givenScale) = (widthDip, heightDip, scale);
+        _given = new RectInt32(x, y, width, height);
+        if (AppWindow.Position is var p && AppWindow.Size is var s && p.X == x && p.Y == y && s.Width == width && s.Height == height) return;
+        AppWindow.MoveAndResize(_given);
+    }
+
+    /// <summary>
+    /// How much bigger the window is than what XAML gets: the invisible edges you drag. Our content runs under the title
+    /// bar, so AppWindow's client area is no help (it leaves out a system title bar we don't show).
+    /// </summary>
+    private (int Width, int Height) FrameSize(double scale)
+    {
+        if (Root.XamlRoot?.Size is not { Width: > 0, Height: > 0 } area) return _frame;
+        var outer = AppWindow.Size;
+        int w = outer.Width - (int)Math.Round(area.Width * scale), h = outer.Height - (int)Math.Round(area.Height * scale);
+        // Right after a resize XAML can still report the old size; the edges never take more than a few dozen pixels.
+        if (w >= 0 && h >= 0 && w <= 40 * scale && h <= 40 * scale) _frame = (w, h);
+        return _frame;
+    }
+
+    private (int Width, int Height) _frame;
+
+    /// <summary>
+    /// The invisible edges may hang off the screen: the part you see, with its 1 pixel outline, is what has to fit.
+    /// </summary>
+    private static ScreenRect WithFrame(RectInt32 work, int extraW)
+    {
+        int edge = Math.Max(0, extraW / 2 - 1);
+        return new(work.X - edge, work.Y, work.X + work.Width + edge, work.Y + work.Height + edge);
+    }
+
+    private void RememberHome()
+    {
+        var p = AppWindow.Position;
+        var s = AppWindow.Size;
+        _home = new ScreenRect(p.X, p.Y, p.X + s.Width, p.Y + s.Height);
+        _given = new RectInt32(p.X, p.Y, s.Width, s.Height);
+    }
+
+    /// <summary>When it opens: the whole window on the screen, also if it was taller or on a bigger screen last time.</summary>
+    private void MoveInside()
+    {
+        var (extraW, _) = FrameSize(WindowChrome.Scale(this));
+        var s = AppWindow.Size;
+        var p = AppWindow.Position;
+        var (x, y) = WindowFit.Inside(p.X, p.Y, s.Width, s.Height, WithFrame(Display.WorkArea, extraW));
+        if (x != p.X || y != p.Y) AppWindow.Move(new PointInt32(x, y));
+        RememberHome();
+    }
+
+    /// <summary>
+    /// An edge is being dragged, so the size is yours now. Not while the title bar is: then the window may still have to
+    /// fit its content, on a display with other scaling.
+    /// </summary>
+    private bool SizingByHand => _dragging && Math.Abs(WindowChrome.Scale(this) - _givenScale) < 0.01
+        && (AppWindow.Size.Width != _given.Width || AppWindow.Size.Height != _given.Height);
+
+    /// <summary>You moved the window or dragged an edge, and let go.</summary>
+    private void OnLetGo()
+    {
+        _dragging = false;
+        if (_placed) TakeOver();
+    }
+
+    /// <summary>The window has a place or size this class didn't give it: keep that from now on.</summary>
+    private void TakeOver()
     {
         double scale = WindowChrome.Scale(this);
-        int width = (int)Math.Round(widthDip * scale), height = (int)Math.Round(heightDip * scale);
-        // Our content runs under the title bar, so the area XAML gets isn't AppWindow's client area
-        // (that one leaves out a system title bar we don't show). Size the window from what XAML gets.
-        var xaml = Root.XamlRoot?.Size;
-        if (xaml is { Width: > 0, Height: > 0 } area)
+        var (extraW, extraH) = FrameSize(scale);
+        double width = (AppWindow.Size.Width - extraW) / scale, height = (AppWindow.Size.Height - extraH) / scale;
+        if (Math.Abs(width - _givenWidthDip) > 2) _chosenWidth = WindowFit.ChosenWidth(width, MinWidthDip);
+        if (Math.Abs(height - _givenHeightDip) > 2) _chosenHeight = WindowFit.ChosenHeight(height, ContentHeight(width));
+        RememberHome();
+        FitToContent();
+        SavePlacementSoon();
+    }
+
+    private void SavePlacementSoon()
+    {
+        _savePlacementTimer.Stop();
+        _savePlacementTimer.Start();
+    }
+
+    private static int? Rounded(double? dip) => dip is { } d ? (int)Math.Round(d) : null;
+
+    /// <summary>Tiles, scenes or a brightness panel came or went: make room, or give it back.</summary>
+    private void Body_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_fitQueued || Math.Abs(e.NewSize.Height - e.PreviousSize.Height) < 0.5) return;
+        _fitQueued = true;
+        // Not from inside the layout pass that raised this.
+        DispatcherQueue.TryEnqueue(() =>
         {
-            var outer = AppWindow.Size;
-            int extraW = outer.Width - (int)Math.Round(area.Width * scale);
-            int extraH = outer.Height - (int)Math.Round(area.Height * scale);
-            AppWindow.Resize(new SizeInt32(width + extraW, height + extraH));
-        }
-        else
-        {
-            AppWindow.ResizeClient(new SizeInt32(width, height));
-        }
+            _fitQueued = false;
+            FitToContent();
+        });
+    }
+
+    private void LevelsPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Once the window had its chance to grow: scroll the sliders into view if they still don't fit.
+        if (sender is FrameworkElement panel) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => panel.StartBringIntoView());
     }
 
     /// <summary>
@@ -221,10 +356,23 @@ public sealed partial class MainWindow : Window
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (args.DidPositionChange && _placed && sender.IsVisible && _presenter.State == OverlappedPresenterState.Restored)
+        if ((args.DidPositionChange || args.DidSizeChange) && _placed && !_dragging && sender.IsVisible
+            && _presenter.State == OverlappedPresenterState.Restored)
         {
-            _savePositionTimer.Stop();
-            _savePositionTimer.Start();
+            // Not dragged and not from FitToContent: Win+Shift+arrow, a display that went away, a window manager.
+            bool moved = sender.Position.X != _given.X || sender.Position.Y != _given.Y;
+            // (On its way to the taskbar it can report a tiny size before it says it's minimized.)
+            bool resized = (sender.Size.Width != _given.Width || sender.Size.Height != _given.Height)
+                && sender.Size.Width >= _presenter.PreferredMinimumWidth && sender.Size.Height >= _presenter.PreferredMinimumHeight;
+            if (resized && Math.Abs(WindowChrome.Scale(this) - _givenScale) < 0.01)
+            {
+                TakeOver();
+            }
+            else if (moved)
+            {
+                RememberHome();
+                SavePlacementSoon();
+            }
         }
         if (args.DidPositionChange)
         {

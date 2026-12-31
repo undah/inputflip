@@ -281,10 +281,10 @@ public sealed partial class AppController : IInputFlipActions, IAsyncDisposable
 
     public void SetAlwaysOnTop(bool alwaysOnTop) => Change(s => s.AlwaysOnTop = alwaysOnTop);
 
-    public void SaveWindowPosition(int x, int y)
+    public void SaveWindowPlacement(WindowPlacement placement)
     {
-        if (_settings.WindowPosition is { } p && p.X == x && p.Y == y) return;
-        _settings.WindowPosition = new WindowPlacement { X = x, Y = y };
+        if (placement.Same(_settings.WindowPosition)) return;
+        _settings.WindowPosition = placement;
         SaveSettings();
     }
 

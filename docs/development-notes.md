@@ -66,6 +66,9 @@ Check `docs/plan.md`: ticked boxes are done, the "Results" table in stage 1 hold
 - `x:Load` needs an `x:Name` on the same element.
 - An `Image` showing an `.ico` is blurry at sizes above the frame WinUI picks; draw logos as shapes.
 - `AppWindow.ResizeClient` leaves out the title bar when content extends into it; `MainWindow.Resize` sizes from `XamlRoot.Size` instead.
+- **The main window sizes itself when `Body` changes height.** Don't add `FitToContent` calls for new content inside `Body`; the footer is outside it, so status changes still call it. Until 1.1.1 every change had to call it, opening the brightness panel didn't, and the sliders were cut off (issue #1).
+- `InputNonClientPointerSource.ExitedMoveSize` didn't fire for a `WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` pair sent to the window, so `Native/DragWatcher` listens to those messages itself. That also makes sizing testable without the mouse: send the pair around `SetWindowPos`.
+- `OverlappedPresenter.PreferredMinimumWidth`/`Height` are taken as physical pixels, like the rest of `AppWindow` (Microsoft's reference doesn't say). Only checked at 100% scaling.
 - Caption button colors: `AppWindow.TitleBar.PreferredTheme`, not hand-set `Button*Color`s (those make the disabled maximize button look enabled).
 - A native XAML crash leaves no managed stack: the event log shows `0xc000027b`. Bisect by commenting out XAML.
 

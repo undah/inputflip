@@ -16,7 +16,7 @@ namespace InputFlip;
 /// </summary>
 public sealed partial class PickerWindow : Window
 {
-    private const double WidthDip = 300, RowDip = 48, HeaderDip = 30, ChromeDip = 52, MaxHeightDip = 560;
+    private const double WidthDip = 300, RowDip = 48, HeaderDip = 30, ChromeDip = 52, EdgeMarginDip = 12;
 
     private readonly Action<PickerItem> _pick;
     private readonly OverlappedPresenter _presenter;
@@ -60,19 +60,36 @@ public sealed partial class PickerWindow : Window
         var work = display.WorkArea;
         // Size for that display's scaling: move there first, then read the scale.
         AppWindow.Move(new PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2));
-        double scale = WindowChrome.Scale(this);
         int groups = items.Select(i => i.Group).Distinct().Count();
-        double heightDip = Math.Min(MaxHeightDip, ChromeDip + groups * HeaderDip + items.Count * RowDip);
-        int w = (int)Math.Round(WidthDip * scale), h = Math.Min((int)Math.Round(heightDip * scale), work.Height);
-        // Centered just below the mouse, kept on the screen.
-        int x = Math.Clamp(at.X - w / 2, work.X, work.X + work.Width - w);
-        int y = Math.Clamp(at.Y + (int)(12 * scale), work.Y, work.Y + work.Height - h);
-        AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
+        // The first time, its content can't be measured before it shows; start from a close guess.
+        Fit(ContentHeight() ?? ChromeDip + groups * HeaderDip + items.Count * RowDip, work, at);
 
         AppWindow.Show(true);
+        if (ContentHeight() is { } height) Fit(height, work, at);
         Activate();
         Win32.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         if (_rows.Count > 0) _rows[Math.Clamp(selected, 0, _rows.Count - 1)].Button.Focus(FocusState.Keyboard);
+    }
+
+    /// <summary>Tall enough for every row, centered just below the mouse and kept on the screen. Scrolls only when the screen is too small.</summary>
+    private void Fit(double heightDip, RectInt32 work, (int X, int Y) at)
+    {
+        double scale = WindowChrome.Scale(this);
+        int w = (int)Math.Round(WidthDip * scale);
+        int h = Math.Min((int)Math.Ceiling(heightDip * scale), work.Height - (int)(2 * EdgeMarginDip * scale));
+        int x = Math.Clamp(at.X - w / 2, work.X, work.X + work.Width - w);
+        int y = Math.Clamp(at.Y + (int)(12 * scale), work.Y, work.Y + work.Height - h);
+        AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
+    }
+
+    private double? ContentHeight()
+    {
+        if (!Root.IsLoaded) return null;
+        Root.UpdateLayout();
+        Root.Measure(new Windows.Foundation.Size(WidthDip, double.PositiveInfinity));
+        double height = Root.DesiredSize.Height;
+        Root.InvalidateMeasure();
+        return height;
     }
 
     private void Build(IReadOnlyList<PickerItem> items)

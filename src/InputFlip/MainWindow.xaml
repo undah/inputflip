@@ -8,7 +8,7 @@
     xmlns:vm="using:InputFlip.ViewModels"
     Title="InputFlip">
 
-    <Grid x:Name="Root" RowDefinitions="Auto,Auto,Auto,Auto" Background="{ThemeResource IfBackgroundBrush}">
+    <Grid x:Name="Root" RowDefinitions="Auto,*,Auto" Background="{ThemeResource IfBackgroundBrush}">
         <Grid.Resources>
             <!-- An input: a tile. Blue when it's showing now; it flips over when it becomes the one showing. -->
             <DataTemplate x:Key="InputTemplate" x:DataType="vm:InputViewModel">
@@ -177,7 +177,7 @@
                         ItemTemplate="{StaticResource InputTemplate}"
                         Visibility="{x:Bind local:Ui.Visible(HasInputs), Mode=OneWay}">
                         <ItemsRepeater.Layout>
-                            <UniformGridLayout MinItemWidth="150" MinItemHeight="96" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" MaximumRowsOrColumns="2" />
+                            <UniformGridLayout MinItemWidth="150" MinItemHeight="96" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" MaximumRowsOrColumns="4" />
                         </ItemsRepeater.Layout>
                     </ItemsRepeater>
 
@@ -185,6 +185,7 @@
                     <Border
                         x:Name="LevelsPanel"
                         x:Load="{x:Bind LevelsOpen, Mode=OneWay}"
+                        Loaded="LevelsPanel_Loaded"
                         Margin="0,8,0,0"
                         Padding="12,6,8,6"
                         CornerRadius="14"
@@ -302,30 +303,33 @@
             </Button>
         </Grid>
 
-        <StackPanel x:Name="Body" Grid.Row="1" Padding="12,4,12,14" Spacing="18" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
-            <!-- Scenes: switch several monitors at once. -->
-            <ItemsRepeater
-                ItemsSource="{x:Bind ViewModel.Scenes}"
-                ItemTemplate="{StaticResource SceneTemplate}"
-                Visibility="{x:Bind local:Ui.Visible(ViewModel.HasScenes), Mode=OneWay}"
-                AutomationProperties.Name="Scenes">
-                <ItemsRepeater.Layout>
-                    <UniformGridLayout MinItemWidth="100" MinItemHeight="36" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" MaximumRowsOrColumns="3" />
-                </ItemsRepeater.Layout>
-            </ItemsRepeater>
+        <!-- The window is as tall as this until you size it yourself or the screen runs out; then it scrolls. -->
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+            <StackPanel x:Name="Body" VerticalAlignment="Top" SizeChanged="Body_SizeChanged" Padding="12,4,12,14" Spacing="18" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
+                <!-- Scenes: switch several monitors at once. -->
+                <ItemsRepeater
+                    ItemsSource="{x:Bind ViewModel.Scenes}"
+                    ItemTemplate="{StaticResource SceneTemplate}"
+                    Visibility="{x:Bind local:Ui.Visible(ViewModel.HasScenes), Mode=OneWay}"
+                    AutomationProperties.Name="Scenes">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="100" MinItemHeight="36" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" MaximumRowsOrColumns="6" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
 
-            <StackPanel Visibility="{x:Bind local:Ui.Visible(ViewModel.IsEmpty), Mode=OneWay}" Spacing="4" Margin="2,8,2,0">
-                <TextBlock Text="No monitors found yet." Style="{StaticResource BodyStrongTextBlockStyle}" />
-                <TextBlock Text="InputFlip is still looking, or Windows didn't report any monitor it can talk to. Try Refresh." Style="{StaticResource DescriptionStyle}" />
+                <StackPanel Visibility="{x:Bind local:Ui.Visible(ViewModel.IsEmpty), Mode=OneWay}" Spacing="4" Margin="2,8,2,0">
+                    <TextBlock Text="No monitors found yet." Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="InputFlip is still looking, or Windows didn't report any monitor it can talk to. Try Refresh." Style="{StaticResource DescriptionStyle}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Monitors}" ItemTemplate="{StaticResource MonitorTemplate}" IsTabStop="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="18" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
             </StackPanel>
-            <ItemsControl ItemsSource="{x:Bind ViewModel.Monitors}" ItemTemplate="{StaticResource MonitorTemplate}" IsTabStop="False">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Spacing="18" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
-        </StackPanel>
+        </ScrollViewer>
 
         <Grid
             Grid.Row="2"

@@ -34,7 +34,7 @@ public sealed class AppSettings
     /// </summary>
     public bool LeaveMouseAlone { get; set; }
 
-    /// <summary>Where the window was last placed, in physical screen pixels. Empty: on a monitor other than the main one.</summary>
+    /// <summary>Where the window was last placed, and its size if you changed it. Empty: on a monitor other than the main one.</summary>
     public WindowPlacement? WindowPosition { get; set; }
 
     /// <summary>
@@ -175,9 +175,19 @@ public sealed class InputSettings
 
 public sealed class WindowPlacement
 {
+    /// <summary>Top-left corner, in physical screen pixels.</summary>
     public int X { get; set; }
 
     public int Y { get; set; }
+
+    /// <summary>The width you dragged the window to, in pixels at 100% scaling. Empty: the standard width.</summary>
+    public int? Width { get; set; }
+
+    /// <summary>The height you dragged it to, in pixels at 100% scaling. Empty: as tall as its content.</summary>
+    public int? Height { get; set; }
+
+    public bool Same(WindowPlacement? other) =>
+        other is not null && other.X == X && other.Y == Y && other.Width == Width && other.Height == Height;
 }
 
 /// <summary><see cref="HexValueConverter"/> for optional values; null stays null.</summary>
